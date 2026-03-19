@@ -88,7 +88,7 @@ declare global {
                       })
                 }
                 if (javaScriptBridgeEnabled) {
-                  const javaScriptBridgeName = _nativeCommunication<string>('getJavaScriptBridgeName', viewId);
+                  const javaScriptBridgeName = _nativeCommunication<string>('getJavaScriptBridgeName', viewId) ?? "flutter_inappwebview";
                   // @ts-ignore
                   iframe.contentWindow![javaScriptBridgeName] = {
                     callHandler: function () {
@@ -118,7 +118,7 @@ declare global {
                 console.log(e);
               }
 
-              for (const userScript of [...userScriptsAtStart, ...userScriptsAtEnd]) {
+              for (const userScript of [...(userScriptsAtStart ?? []), ...(userScriptsAtEnd ?? [])]) {
                 let ifStatement = "if (";
                 let source = userScript.source;
                 if (userScript.allowedOriginRules != null && !userScript.allowedOriginRules.includes("*")) {

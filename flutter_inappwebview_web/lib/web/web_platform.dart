@@ -50,7 +50,7 @@ class InAppWebViewFlutterPlugin {
               return _dartNativeAsyncCommunication(
                 method.toDart,
                 viewId,
-                args?.toDart,
+                _jsArrayToDart(args),
               ).then((value) => value?.toJS).toJS;
             }).toJS;
         flutterInAppWebView!.nativeSyncCommunication =
@@ -58,7 +58,7 @@ class InAppWebViewFlutterPlugin {
                     _dartNativeSyncCommunication(
                       method.toDart,
                       viewId,
-                      args?.toDart,
+                      _jsArrayToDart(args),
                     )?.toJS)
                 .toJS;
         Object_freeze(flutterInAppWebView!);
@@ -71,14 +71,34 @@ class InAppWebViewFlutterPlugin {
   }
 }
 
+/// Converts a [JSArray] to a Dart [List] with proper Dart-typed elements.
+/// In WASM mode, JSArray elements stay as JSAny/JSString/JSNumber and must
+/// be explicitly converted — unlike dart2js which coerces them automatically.
+List<dynamic>? _jsArrayToDart(JSArray? jsArgs) {
+  if (jsArgs == null) return null;
+  return jsArgs.toDart.map((e) {
+    if (e == null) return null;
+    if (e is JSString) return e.toDart;
+    if (e is JSNumber) return e.toDartDouble;
+    if (e is JSBoolean) return e.toDart;
+    if (e is JSArray) return _jsArrayToDart(e);
+    return e;
+  }).toList();
+}
+
 Future<String?> _dartNativeAsyncCommunication(
   String method,
   dynamic viewId, [
   List? args,
 ]) async {
-  if (InAppWebViewManager.webViews.containsKey(viewId)) {
+  // In WASM mode, viewId arrives as JSNumber rather than Dart int, so map
+  // lookups fail without explicit conversion.
+  final _resolvedViewId = viewId is JSNumber
+      ? (viewId as JSNumber).toDartDouble.toInt()
+      : viewId;
+  if (InAppWebViewManager.webViews.containsKey(_resolvedViewId)) {
     var webViewHtmlElement =
-        InAppWebViewManager.webViews[viewId] as InAppWebViewWebElement;
+        InAppWebViewManager.webViews[_resolvedViewId] as InAppWebViewWebElement;
     var result = null;
     try {
       switch (method) {
@@ -116,9 +136,12 @@ String? _dartNativeSyncCommunication(
   dynamic viewId, [
   List? args,
 ]) {
-  if (InAppWebViewManager.webViews.containsKey(viewId)) {
+  final _resolvedViewId = viewId is JSNumber
+      ? (viewId as JSNumber).toDartDouble.toInt()
+      : viewId;
+  if (InAppWebViewManager.webViews.containsKey(_resolvedViewId)) {
     var webViewHtmlElement =
-        InAppWebViewManager.webViews[viewId] as InAppWebViewWebElement;
+        InAppWebViewManager.webViews[_resolvedViewId] as InAppWebViewWebElement;
     var result = null;
 
     try {
@@ -183,7 +206,7 @@ String? _dartNativeSyncCommunication(
           break;
         case 'getUserOnlyScriptsAt':
           final injectionTime = UserScriptInjectionTime.fromNativeValue(
-            args![0],
+            (args![0] as num).toInt(),
           );
           result = webViewHtmlElement.userContentController
               .getUserOnlyScriptsAt(injectionTime!);
